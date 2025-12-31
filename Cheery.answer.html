@@ -1,0 +1,317 @@
+<!DOCTYPE html>
+<html lang="zh-CN">
+<head>
+<meta charset="UTF-8">
+<title>Cheery 星球 · 答案之书</title>
+<script src="https://cdnjs.cloudflare.com/ajax/libs/three.js/r128/three.min.js"></script>
+<style>
+    html, body { margin: 0; height: 100%; font-family: "Microsoft YaHei", sans-serif; overflow: hidden; background-color: #040b1f; color: #ffffff; }
+
+    /* 粒子层：放在 CSS 星球下方，但在背景上方 */
+    #canvas-container { position: absolute; inset: 0; z-index: 5; pointer-events: none; }
+
+    /* ================= 模块 1: 入口星空 (你的原始 CSS) ================= */
+    .intro {
+        position: absolute;
+        inset: 0;
+        background: radial-gradient(circle at top, #0b1d3a, #040b1f);
+        display: flex;
+        flex-direction: column;
+        justify-content: center;
+        align-items: center;
+        cursor: pointer;
+        transition: opacity 1s ease;
+        z-index: 10;
+    }
+
+    .star {
+        position: relative;
+        width: 150px;
+        height: 150px;
+        border-radius: 50%;
+        background: radial-gradient(circle at 28% 28%, #fffbe0 0%, #ffe6a8 25%, #ffd27d 50%, #ffb347 75%, #e39a3b 100%);
+        box-shadow: 0 0 25px rgba(255, 220, 150, 0.65), 0 0 55px rgba(255, 190, 120, 0.45), inset 0 0 22px rgba(255, 240, 200, 0.55);
+        animation: planetPulse 3.2s ease-in-out infinite;
+    }
+
+    .star::before {
+        content: ""; position: absolute; inset: -80px;
+        background: radial-gradient(circle, rgba(255, 235, 180, 0.65) 0%, rgba(255, 210, 150, 0.45) 30%, rgba(255, 180, 120, 0.25) 55%, rgba(255, 160, 100, 0.12) 70%, rgba(255, 160, 100, 0) 85%);
+        border-radius: 50%; filter: blur(4px);
+        animation: glowPulse 3.2s ease-in-out infinite;
+    }
+
+    .star::after {
+        content: ""; position: absolute; width: 220px; height: 64px;
+        top: 50%; left: 50%; transform: translate(-50%, -50%) rotate(-18deg);
+        border-radius: 50%; border: 2px solid rgba(255, 230, 180, 0.55);
+        box-shadow: 0 0 18px rgba(255, 210, 150, 0.45), inset 0 0 14px rgba(255, 210, 150, 0.35);
+    }
+
+    .intro-text { margin-top: 60px; color: #ffe6a8; letter-spacing: 4px; text-shadow: 0 0 15px rgba(255,230,180,0.6); }
+
+    @keyframes planetPulse { 0%, 100% { transform: scale(0.95); } 50% { transform: scale(1.03); } }
+    @keyframes glowPulse { 0%, 100% { opacity: 0.65; } 50% { opacity: 1; } }
+
+    /* ================= 模块 2: 主场景 (你的原始结构) ================= */
+    .scene { position: absolute; inset: 0; display: flex; justify-content: center; align-items: center; background: #0b1d3a; opacity: 0; pointer-events: none; }
+    .scene.active { opacity: 1; pointer-events: all; }
+
+    .sky-night { position: absolute; inset: 0; background: linear-gradient(180deg, #07172e 0%, #0f2557 60%, #1b2d5c 100%); z-index: 1; }
+    .sky-dawn { position: absolute; inset: 0; background: linear-gradient(180deg, rgba(255, 224, 195, 0.95) 0%, rgba(255, 176, 122, 0.85) 45%, rgba(255, 122, 69, 0.85) 100%); opacity: 0; z-index: 2; }
+    .sky-dawn.fade-in { animation: dawnFade 5s ease forwards; }
+
+    .sun-glow { position: absolute; bottom: -140px; width: 680px; height: 680px; background: radial-gradient(circle, rgba(255, 210, 140, 0.5) 0%, rgba(255, 160, 90, 0.3) 35%, rgba(255, 120, 60, 0.15) 55%, rgba(255, 120, 60, 0) 70%); border-radius: 50%; opacity: 0; z-index: 3; }
+    .sun-glow.rise { animation: sunRise 5s ease-out forwards; }
+
+    @keyframes dawnFade { 100% { opacity: 1; } }
+    @keyframes sunRise { 0% { transform: translateY(120px); opacity: 0; } 100% { transform: translateY(-30px); opacity: 0.85; } }
+
+    .card { max-width: 600px; padding: 42px 32px; background: rgba(255, 255, 255, 0.16); backdrop-filter: blur(10px); border-radius: 22px; box-shadow: 0 12px 35px rgba(0, 0, 0, 0.28); text-align: center; opacity: 0; z-index: 15; }
+    .card.active { animation: cardFadeIn 1.4s ease forwards; animation-delay: 1.5s; }
+    @keyframes cardFadeIn { to { opacity: 1; } }
+    .title { font-size: 16px; letter-spacing: 2px; opacity: 0.85; margin-bottom: 26px; }
+    .answer { font-size: 26px; line-height: 1.65; font-weight: 500; }
+</style>
+</head>
+<body>
+
+<div id="canvas-container"></div>
+
+<div class="intro" id="intro">
+    <div class="star"></div>
+    <div class="intro-text">点击进入 Cheery 星球</div>
+</div>
+
+<div class="scene" id="scene">
+    <div class="sky-night"></div>
+    <div class="sky-dawn" id="sky-dawn"></div>
+    <div class="sun-glow" id="sun-glow"></div>
+    <div class="card" id="card">
+        <div class="title">Cheery觉得</div>
+        <div class="answer" id="answer"></div>
+    </div>
+</div>
+
+<script>
+// --- 基础数据 ---
+const answers = ["是时候开始了。",
+    "不必急于求成。",
+    "顺其自然会更好。",
+    "答案已经在你心里。",
+    "现在不是最佳时机。",
+    "相信你的第一直觉。",
+    "放下，反而会得到。",
+    "再等等。",
+    "勇敢一点。",
+    "这条路值得走下去。",
+    "你已经准备好了。",
+    "不要回头。",
+    "接受它。",
+    "这不是终点。",
+    "慢一点，你会看得更清楚。",
+    "答案并不复杂。",
+    "让时间告诉你。",
+    "现在行动。",
+    "你不需要证明什么。",
+    "这是一次转机。",
+    "保持现状。",
+    "改变正在发生。",
+    "你会明白的。",
+    "不要强求。",
+    "这是正确的选择。",
+    "一切都会过去。",
+    "你比想象中更坚定。",
+    "不要怀疑自己。",
+    "此刻正合适。",
+    "这并非偶然。",
+    "你已经在路上。",
+    "耐心一点。",
+    "结果会让你安心。",
+    "这值得等待。",
+    "继续向前。",
+    "你会感谢现在的决定。",
+    "不需要更多解释。",
+    "你已经拥有答案。",
+    "相信过程。",
+    "这正是你需要的。",
+    "允许事情自然展开。",
+    "你不必独自承担。",
+    "这是一次必要的经历。",
+    "方向是对的。",
+    "你已经走得很远了。",
+    "停下来也是一种选择。",
+    "它会以另一种方式出现。",
+    "不必担心结果。",
+    "此时此刻，足够了。",
+    "你会遇到合适的时机。",
+    "这不是你一个人的问题。",
+    "顺应变化。",
+    "你可以慢慢来。",
+    "你正在靠近答案。",
+    "放轻一点。",
+    "它值得被认真对待。",
+    "事情会逐渐清晰。",
+    "现在不需要做决定。",
+    "你会知道什么时候该行动。",
+    "保持信任。",
+    "它不会白白发生。",
+    "你的感受很重要。",
+    "这不是退让。",
+    "你正在成长。",
+    "选择权在你。",
+    "给自己一点时间。",
+    "事情会朝目标发展",
+    "祝你今天愉快呀",
+    "它会变得温和。",
+    "不要忽视内心的声音。",
+    "你并没有错。",
+    "这是一次提醒。",
+    "继续观察。",
+    "不需要马上回答。",
+    "欣喜的确认这一点",
+    "允许你先休息一下",
+    "早点去做",
+    "前路仍不可预测",
+    "笑一下哦",
+    "今天又是愉快的一天",
+    "答案会自己出现。"
+    ]
+
+
+// --- 模块 3: 你的原始 Three.js 逻辑 ---
+let sceneThree, camera, renderer, allParticles;
+let isExploded = false;
+const particleCount = 20000;
+const positions = new Float32Array(particleCount * 3);
+const velocities = new Float32Array(particleCount * 3);
+
+function createStarTexture() {
+    const canvas = document.createElement('canvas');
+    canvas.width = 64; canvas.height = 64;
+    const ctx = canvas.getContext('2d');
+    ctx.fillStyle = "white";
+    ctx.beginPath();
+    ctx.moveTo(32, 0); ctx.quadraticCurveTo(32, 32, 64, 32);
+    ctx.quadraticCurveTo(32, 32, 32, 64); ctx.quadraticCurveTo(32, 32, 0, 32);
+    ctx.quadraticCurveTo(32, 32, 32, 0);
+    ctx.fill();
+    return new THREE.CanvasTexture(canvas);
+}
+
+function initThree() {
+    sceneThree = new THREE.Scene();
+    camera = new THREE.PerspectiveCamera(75, window.innerWidth / window.innerHeight, 0.1, 1000);
+    camera.position.z = 6;
+
+    renderer = new THREE.WebGLRenderer({ antialias: true, alpha: true });
+    renderer.setSize(window.innerWidth, window.innerHeight);
+    renderer.setPixelRatio(window.devicePixelRatio);
+    document.getElementById('canvas-container').appendChild(renderer.domElement);
+
+    const geometry = new THREE.BufferGeometry();
+    for (let i = 0; i < particleCount; i++) {
+        let x, y, z;
+        if (i < 8000) {
+            const r = 1.0;
+            const theta = Math.random() * Math.PI * 2;
+            const phi = Math.acos(2 * Math.random() - 1);
+            x = r * Math.sin(phi) * Math.cos(theta);
+            y = r * Math.sin(phi) * Math.sin(theta);
+            z = r * Math.cos(phi);
+        } else {
+            const r = 2.0 + Math.random() * 3.0;
+            const theta = Math.random() * Math.PI * 2;
+            x = r * Math.cos(theta);
+            y = (Math.random() - 0.5) * 0.15;
+            z = r * Math.sin(theta);
+            const tilt = 0.5;
+            const ty = y * Math.cos(tilt) - z * Math.sin(tilt);
+            const tz = y * Math.sin(tilt) + z * Math.cos(tilt);
+            y = ty; z = tz;
+        }
+        positions[i*3] = x;
+        positions[i*3+1] = y;
+        positions[i*3+2] = z;
+
+        const dist = Math.sqrt(x*x + y*y + z*z);
+        velocities[i*3] = (x / dist) * (Math.random() * 0.25);
+        velocities[i*3+1] = (y / dist) * (Math.random() * 0.25);
+        velocities[i*3+2] = (z / dist) * (Math.random() * 0.25);
+    }
+
+    geometry.setAttribute('position', new THREE.BufferAttribute(positions, 3));
+    const material = new THREE.PointsMaterial({
+        size: 0.04,
+        map: createStarTexture(),
+        color: 0xffd27d,
+        transparent: true,
+        opacity: 0.9,
+        alphaTest: 0.01,
+        sizeAttenuation: true
+    });
+
+    allParticles = new THREE.Points(geometry, material);
+    sceneThree.add(allParticles);
+    animate();
+}
+
+function animate() {
+    requestAnimationFrame(animate);
+    const posArr = allParticles.geometry.attributes.position.array;
+
+    if (!isExploded) {
+        allParticles.rotation.y += 0.0015;
+        allParticles.rotation.z += 0.0003;
+    } else {
+        for (let i = 0; i < particleCount; i++) {
+            posArr[i*3] += velocities[i*3];
+            posArr[i*3+1] += velocities[i*3+1];
+            posArr[i*3+2] += velocities[i*3+2];
+            posArr[i*3+1] += Math.sin(Date.now() * 0.001 + i) * 0.0008;
+            velocities[i*3] *= 0.95;
+            velocities[i*3+1] *= 0.95;
+            velocities[i*3+2] *= 0.95;
+        }
+        allParticles.geometry.attributes.position.needsUpdate = true;
+        camera.position.z += (4 - camera.position.z) * 0.01;
+    }
+    renderer.render(sceneThree, camera);
+}
+
+// --- 模块 4: 你的原始交互逻辑 ---
+const intro = document.getElementById("intro");
+intro.addEventListener("click", () => {
+    if(isExploded) return;
+    isExploded = true;
+    intro.style.opacity = "0";
+
+    // 粒子的颜色渐变过渡
+    const targetColor = new THREE.Color(0x5e4632);
+    let colorStep = 0;
+    const colorIntv = setInterval(() => {
+        colorStep += 0.02;
+        allParticles.material.color.lerp(targetColor, colorStep);
+        if(colorStep >= 1) clearInterval(colorIntv);
+    }, 30);
+
+    setTimeout(() => {
+        intro.style.display = "none";
+        document.getElementById("scene").classList.add("active");
+        document.getElementById("sky-dawn").classList.add("fade-in");
+        document.getElementById("sun-glow").classList.add("rise");
+        document.getElementById("card").classList.add("active");
+        document.getElementById("answer").innerText = answers[Math.floor(Math.random() * answers.length)];
+    }, 1000);
+});
+
+window.addEventListener('resize', () => {
+    camera.aspect = window.innerWidth / window.innerHeight;
+    camera.updateProjectionMatrix();
+    renderer.setSize(window.innerWidth, window.innerHeight);
+});
+
+initThree();
+</script>
+</body>
+</html>
